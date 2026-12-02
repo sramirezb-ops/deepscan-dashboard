@@ -265,9 +265,17 @@ def mode_rename(token, adv, apply):
             break
 
         if resp.get("code") != 0:
+            msg = str(resp.get("message", ""))
+            # Tipos de anuncio que este endpoint NO soporta (Smart+/Smart Creative):
+            # no es un fallo nuestro ni un daño -> se SALTA y se continúa.
+            if "not support" in msg.lower() or "smart" in msg.lower():
+                report.setdefault("skipped_unsupported", []).append(
+                    {"ad_id": ad_id, "reason": msg})
+                print(f"  [SALTADO · no soportado] {ad_id}: {msg}")
+                continue
             report["aborted"] = {"ad_id": ad_id,
-                                 "reason": f"code={resp.get('code')} msg={resp.get('message')}"}
-            print(f"[ABORT] {ad_id}: API code={resp.get('code')} msg={resp.get('message')}")
+                                 "reason": f"code={resp.get('code')} msg={msg}"}
+            print(f"[ABORT] {ad_id}: API code={resp.get('code')} msg={msg}")
             break
 
         # Verificación: releer y comparar
@@ -299,6 +307,7 @@ def mode_rename(token, adv, apply):
 
     print(f"\nResumen: renombrados OK={len(report['applied'])}, "
           f"omitidos(sin cambio)={len(report['skipped_noop'])}, "
+          f"saltados(no soportados)={len(report.get('skipped_unsupported', []))}, "
           f"abortado={'sí' if report['aborted'] else 'no'}")
     if report["aborted"]:
         print("[RESULTADO] Se detuvo por un problema. Nada más se tocó. Revisa el reporte.")

@@ -1,0 +1,50 @@
+name: TikTok · Renombrar anuncios
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "list = solo inventario (lectura) | rename = renombrar"
+        type: choice
+        options: ["list", "rename"]
+        default: "list"
+      apply:
+        description: "Solo para rename. false = dry-run (preview). true = aplica de verdad."
+        type: choice
+        options: ["false", "true"]
+        default: "false"
+
+jobs:
+  rename:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout código
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Correr
+        env:
+          TIKTOK_ACCESS_TOKEN:  ${{ secrets.OFERO_TIKTOK_ACCESS_TOKEN }}
+          TIKTOK_ADVERTISER_ID: ${{ secrets.OFERO_TIKTOK_ADVERTISER_ID }}
+          MODE:  ${{ inputs.mode }}
+          APPLY: ${{ inputs.apply == 'true' && '1' || '0' }}
+        run: |
+          cd etl
+          python tiktok_rename_ads.py | tee salida.txt
+
+      - name: Subir resultados como artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tiktok-rename
+          path: |
+            etl/tiktok_ads_inventory.json
+            etl/tiktok_ads_inventory.csv
+            etl/tiktok_rename_report.json
+            etl/salida.txt
+          if-no-files-found: warn

@@ -53,8 +53,11 @@ AD_FIELDS = [
     "create_time", "modify_time",
 ]
 
-# Campos que NUNCA deben cambiar al renombrar. Si alguno cambia tras el patch,
-# abortamos. (Excluimos ad_name y modify_time, que sí cambian legítimamente.)
+# Campos del CREATIVO que NUNCA deben cambiar al renombrar. Si alguno cambia
+# tras el patch, abortamos. Excluimos ad_name y modify_time (cambian legítimamente)
+# y TAMBIÉN operation_status / secondary_status: al editar un anuncio, TikTok lo
+# manda a reauditoría (AD_STATUS_REAUDIT) y luego retoma la entrega — eso es
+# normal y NO es daño al creativo, así que no debe abortar.
 PROTECTED = [
     "adgroup_id", "campaign_id",
     "ad_format", "ad_text",
@@ -62,7 +65,6 @@ PROTECTED = [
     "image_ids", "video_id",
     "landing_page_url",
     "identity_id", "identity_type",
-    "operation_status", "secondary_status",
 ]
 
 MAX_NAME_LEN = 512
@@ -193,6 +195,12 @@ def mode_rename(token, adv, apply):
             continue
         if len(new_name) > MAX_NAME_LEN:
             errors.append(f"ad_id {ad_id}: new_name supera {MAX_NAME_LEN} caracteres.")
+            continue
+        # Idempotencia: si el nombre real YA es el destino, está hecho -> no-op,
+        # y NO validamos current_name (que apunta al nombre viejo pre-renombrado).
+        if old_name == new_name:
+            plan.append({"ad_id": ad_id, "adgroup_id": rec.get("adgroup_id"),
+                         "old_name": old_name, "new_name": new_name, "noop": True})
             continue
         if e.get("current_name") and e["current_name"] != old_name:
             errors.append(
